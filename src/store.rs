@@ -5,6 +5,7 @@ use serde::{Deserialize, Serialize};
 use std::fs::{self, OpenOptions};
 use std::io::{ErrorKind, Write};
 use std::path::{Path, PathBuf};
+use std::sync::{Mutex, MutexGuard};
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
@@ -27,6 +28,8 @@ pub struct Settings {
     pub cleanup: Cleanup,
     /// The owner's own words, one per line; `heard = meant` corrects.
     pub words: String,
+    /// The words stay on the clipboard after they are typed: a missed paste is one Ctrl+V away.
+    pub keep_on_clipboard: bool,
     /// Relative paths start from Snail's folder.
     pub server: PathBuf,
     pub model: PathBuf,
@@ -43,6 +46,7 @@ impl Default for Settings {
             language: Language::default(),
             cleanup: Cleanup::default(),
             words: String::new(),
+            keep_on_clipboard: true,
             server: "engine/whisper-server.exe".into(),
             model: "models/ggml-large-v3-turbo-q5_0.bin".into(),
             vad: "models/ggml-silero-v5.1.2.bin".into(),
@@ -66,11 +70,33 @@ pub fn settings(home: &Path) -> Result<Settings, String> {
         Ok(text) => serde_json::from_str(text.trim_start_matches('\u{feff}')).map_err(|e| say(&e)),
         Err(e) if e.kind() == ErrorKind::NotFound => {
             let settings = Settings::default();
-            fs::write(&file, serde_json::to_string_pretty(&settings).expect("plain data")).map_err(|e| say(&e))?;
+            save_settings(home, &settings)?;
             Ok(settings)
         }
         Err(e) => Err(say(&e)),
     }
+}
+
+pub fn save_settings(home: &Path, settings: &Settings) -> Result<(), String> {
+    replace(&home.join("settings.json"), serde_json::to_string_pretty(settings).expect("plain data").as_bytes())
+}
+
+/// A whole file or none of it: written beside the old one, then put in its place.
+fn replace(file: &Path, content: &[u8]) -> Result<(), String> {
+    let new = file.with_extension("new");
+    let write = || {
+        let mut out = fs::File::create(&new)?;
+        out.write_all(content)?;
+        out.sync_all()?;
+        fs::rename(&new, file)
+    };
+    write().map_err(|e| format!("{}: {e}", file.display()))
+}
+
+/// One writer of the history at a time: a dictation remembered while another is forgotten must not be lost.
+fn writing() -> MutexGuard<'static, ()> {
+    static WRITING: Mutex<()> = Mutex::new(());
+    WRITING.lock().unwrap_or_else(|e| e.into_inner())
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -91,6 +117,7 @@ pub struct Dictation {
 pub fn remember(home: &Path, dictation: &Dictation) -> Result<(), String> {
     let line = serde_json::to_string(dictation).expect("plain data") + "\n";
     let file = home.join("history.ndjson");
+    let _one = writing();
     let mut file = OpenOptions::new().create(true).append(true).open(&file).map_err(|e| format!("{}: {e}", file.display()))?;
     file.write_all(line.as_bytes()).map_err(|e| e.to_string())
 }
@@ -99,6 +126,16 @@ pub fn remember(home: &Path, dictation: &Dictation) -> Result<(), String> {
 pub fn history(home: &Path) -> Vec<Dictation> {
     let text = fs::read(home.join("history.ndjson")).unwrap_or_default();
     String::from_utf8_lossy(&text).lines().rev().filter_map(|line| serde_json::from_str(line).ok()).collect()
+}
+
+/// Takes one dictation out of the history. Every other line stays as it was, the damaged ones too.
+pub fn forget(home: &Path, at: u64) -> Result<(), String> {
+    let file = home.join("history.ndjson");
+    let _one = writing();
+    let all = fs::read(&file).map_err(|e| format!("{}: {e}", file.display()))?;
+    let is_it = |line: &&[u8]| serde_json::from_slice::<Dictation>(line).is_ok_and(|d| d.at == at);
+    let kept = all.split_inclusive(|&byte| byte == b'\n').filter(|line| !is_it(line)).collect::<Vec<_>>().concat();
+    if kept.len() == all.len() { Ok(()) } else { replace(&file, &kept) }
 }
 
 #[cfg(test)]
@@ -132,6 +169,33 @@ mod tests {
         fs::OpenOptions::new().append(true).open(home.join("history.ndjson")).unwrap().write_all(b"{\"at\":\n").unwrap();
         remember(&home, &said(2)).unwrap();
         assert_eq!(history(&home), [said(2), said(1)]);
+        fs::remove_dir_all(home).unwrap();
+    }
+
+    #[test]
+    fn forgetting_one_dictation_keeps_every_other_line() {
+        let home = folder("forget");
+        let said = |at| Dictation { at, text: format!("number {at}"), raw: String::new(), ms: 900, processing_ms: 200 };
+        remember(&home, &said(1)).unwrap();
+        fs::OpenOptions::new().append(true).open(home.join("history.ndjson")).unwrap().write_all(b"{\"at\":2,\n").unwrap();
+        remember(&home, &said(2)).unwrap();
+        remember(&home, &said(3)).unwrap();
+        let before = fs::read(home.join("history.ndjson")).unwrap();
+        forget(&home, 7).unwrap();
+        assert_eq!(fs::read(home.join("history.ndjson")).unwrap(), before, "not there: nothing is touched");
+        forget(&home, 2).unwrap();
+        assert_eq!(history(&home), [said(3), said(1)]);
+        assert!(fs::read_to_string(home.join("history.ndjson")).unwrap().contains("{\"at\":2,\n"), "the damaged line");
+        assert!(!home.join("history.new").exists());
+        fs::remove_dir_all(home).unwrap();
+    }
+
+    #[test]
+    fn saved_settings_are_read_back() {
+        let home = folder("save");
+        let mine = Settings { hotkey: "F9".into(), keep_on_clipboard: false, ..Settings::default() };
+        save_settings(&home, &mine).unwrap();
+        assert_eq!(settings(&home).unwrap(), mine);
         fs::remove_dir_all(home).unwrap();
     }
 }

@@ -24,6 +24,8 @@ pub enum Event {
     Tick,
     /// The work is over, well or badly.
     Done,
+    /// The owner changed their mind while speaking.
+    Cancel,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -48,6 +50,10 @@ impl Dictation {
         matches!(self.state, State::Listening { .. })
     }
 
+    pub fn idle(&self) -> bool {
+        self.state == State::Idle
+    }
+
     pub fn step(&mut self, event: Event, now: Duration) -> Option<Do> {
         let (state, action) = match (self.state, event) {
             (State::Idle, Event::Key(press @ (Press::Down | Press::Tap))) => {
@@ -58,6 +64,7 @@ impl Dictation {
             (State::Listening { by_hold: true, since }, Event::Key(Press::Up)) if now - since < BRUSH => (State::Idle, Do::Discard),
             (State::Listening { by_hold: true, .. }, Event::Key(Press::Up)) => (State::Working, Do::WriteDown),
             (State::Listening { since, .. }, Event::Tick) if now - since >= LONGEST => (State::Working, Do::WriteDown),
+            (State::Listening { .. }, Event::Cancel) => (State::Idle, Do::Discard),
             (State::Working, Event::Key(Press::Down | Press::Tap)) => (State::Working, Do::SayBusy),
             (_, Event::Done) => {
                 self.state = State::Idle;
@@ -99,5 +106,12 @@ mod tests {
     fn stops_by_itself_after_ten_minutes_and_recovers_from_a_microphone_that_would_not_open() {
         assert_eq!(play(Mode::Toggle, &[(0, Tick), (0, Key(Down)), (599_999, Tick), (600_000, Tick)]), [None, Some(Do::Listen), None, Some(Do::WriteDown)]);
         assert_eq!(play(Mode::Toggle, &[(0, Key(Down)), (50, Done), (99, Key(Down))]), [Some(Do::Listen), None, Some(Do::Listen)]);
+    }
+
+    #[test]
+    fn cancel_throws_away_what_is_being_said_and_nothing_else() {
+        let events = [(0, Cancel), (10, Key(Tap)), (900, Cancel), (1000, Key(Tap)), (2000, Key(Tap)), (2100, Cancel), (2200, Key(Tap)), (3000, Done), (3100, Key(Tap))];
+        let expected = [None, Some(Do::Listen), Some(Do::Discard), Some(Do::Listen), Some(Do::WriteDown), None, Some(Do::SayBusy), None, Some(Do::Listen)];
+        assert_eq!(play(Mode::Toggle, &events), expected);
     }
 }

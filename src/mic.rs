@@ -73,6 +73,15 @@ impl Mic {
         self.shared.lock().unwrap().samples.is_empty()
     }
 
+    /// How loud each of the last `count` steps was, oldest first: a voice as it is heard, for whoever draws it.
+    pub fn levels(&self, count: usize) -> Vec<f32> {
+        let shared = self.shared.lock().unwrap();
+        let whole = shared.samples.len() / STEP * STEP;
+        let mut levels: Vec<f32> = shared.samples[whole.saturating_sub(count * STEP)..whole].chunks(STEP).map(loudness).collect();
+        levels.resize(count, 0.0);
+        levels
+    }
+
     /// Stops listening and hands over what it heard. A device lost halfway still gives what came before.
     pub fn stop(&mut self) -> Result<Vec<i16>, String> {
         if self.stream.as_ref().is_some_and(|s| s.pause().is_err()) {
@@ -168,6 +177,10 @@ pub fn heard(samples: &[i16]) -> Heard {
 pub fn loudness(samples: &[i16]) -> f32 {
     let mean = samples.iter().map(|&s| (s as f32).powi(2)).sum::<f32>() / samples.len().max(1) as f32;
     ((20.0 * (mean.sqrt() / 32768.0).log10() + 60.0) / 60.0).clamp(0.0, 1.0)
+}
+
+pub fn millis(samples: &[i16]) -> u64 {
+    samples.len() as u64 * 1000 / RATE as u64
 }
 
 pub fn wav(samples: &[i16]) -> Vec<u8> {

@@ -140,17 +140,20 @@ mod windows_hook {
     use windows::Win32::UI::WindowsAndMessaging::*;
 
     type OnPress = Box<dyn Fn(Press)>;
-    thread_local!(static HOOK: RefCell<Option<(Detector, OnPress)>> = const { RefCell::new(None) });
+    thread_local!(static HOOK: RefCell<Option<(Option<Detector>, OnPress)>> = const { RefCell::new(None) });
 
     pub(crate) fn is_down(vk: u32) -> bool {
         (unsafe { GetAsyncKeyState(vk as i32) }) < 0
     }
 
-    /// Watches for the shortcut on a thread of its own, until the program ends.
-    pub fn watch(hotkey: Hotkey, on_press: impl Fn(Press) + Send + 'static) -> Result<(), String> {
+    /// Watches for the shortcut on a thread of its own, until the program ends. What comes back changes the shortcut
+    /// within 50 ms; `None` watches for nothing.
+    pub fn watch(hotkey: Hotkey, on_press: impl Fn(Press) + Send + 'static) -> Result<mpsc::Sender<Option<Hotkey>>, String> {
         let (started, wait) = mpsc::channel();
+        let (change, changes) = mpsc::channel();
         std::thread::spawn(move || unsafe {
-            HOOK.set(Some((Detector::new(hotkey), Box::new(on_press))));
+            let mut hotkey = Some(hotkey);
+            HOOK.set(Some((hotkey.map(Detector::new), Box::new(on_press))));
             let hook = GetModuleHandleW(None).and_then(|module| SetWindowsHookExW(WH_KEYBOARD_LL, Some(on_key), Some(module.into()), 0));
             let ok = hook.is_ok();
             let _ = started.send(hook.map(|_| ()).map_err(|e| format!("the shortcut cannot be watched: {e}")));
@@ -163,6 +166,11 @@ mod windows_hook {
                 if message.message == WM_TIMER {
                     HOOK.with_borrow_mut(|hook| {
                         let Some((detector, on_press)) = hook else { return };
+                        if let Some(new) = changes.try_iter().last() {
+                            hotkey = new;
+                            *detector = new.map(Detector::new);
+                        }
+                        let (Some(hotkey), Some(detector)) = (hotkey, detector) else { return };
                         let still = match hotkey {
                             Hotkey::CtrlWin => is_down(0x11) && (is_down(0x5B) || is_down(0x5C)),
                             Hotkey::Key { vk, .. } => is_down(vk),
@@ -177,7 +185,8 @@ mod windows_hook {
                 DispatchMessageW(&message);
             }
         });
-        wait.recv().map_err(|e| e.to_string())?
+        wait.recv().map_err(|e| e.to_string())??;
+        Ok(change)
     }
 
     fn hides(hotkey: Hotkey) -> bool {
@@ -193,7 +202,7 @@ mod windows_hook {
             let after = |keys: [u32; 2]| keys.iter().any(|&k| if k == vk { pressed } else { is_down(k) });
             let held = Mods { ctrl: after([0xA2, 0xA3]), alt: after([0xA4, 0xA5]), shift: after([0xA0, 0xA1]), win: after([0x5B, 0x5C]) };
             let hide = HOOK.with_borrow_mut(|hook| {
-                let Some((detector, on_press)) = hook else { return false };
+                let Some((Some(detector), on_press)) = hook else { return false };
                 let (press, hide) = detector.step(vk, pressed, held);
                 press.inspect(|p| on_press(*p));
                 hide

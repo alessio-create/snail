@@ -1,4 +1,5 @@
-//! Puts the words where you are typing: on the clipboard, Ctrl+V, and your clipboard back as it was.
+//! Puts the words where you are typing: on the clipboard, then Ctrl+V. They stay on the clipboard, or what was
+//! there before is put back.
 
 use crate::hotkey::is_down;
 use arboard::Clipboard;
@@ -12,10 +13,12 @@ pub enum Pasted {
     OnClipboard,
 }
 
-pub fn paste(text: &str) -> Result<Pasted, String> {
+/// `keep`: the words stay on the clipboard. Without it the old clipboard comes back, after a wait for the program to
+/// read the words, and a program too busy to read them in that time pastes the old clipboard instead.
+pub fn paste(text: &str, keep: bool) -> Result<Pasted, String> {
     let mut clipboard = Clipboard::new().map_err(|e| e.to_string())?;
     // ponytail: only copied TEXT is put back. An image copied before dictating is lost; save every format if it matters.
-    let before = clipboard.get_text().ok();
+    let before = if keep { None } else { clipboard.get_text().ok() };
     clipboard.set_text(text).map_err(|e| e.to_string())?;
 
     // With Alt still down from the shortcut the program would get Ctrl+Alt+V, which is somebody else's.
@@ -31,9 +34,9 @@ pub fn paste(text: &str) -> Result<Pasted, String> {
     if unsafe { SendInput(&keys, size_of::<INPUT>() as i32) } < keys.len() as u32 {
         return Ok(Pasted::OnClipboard);
     }
-    // The program reads the clipboard in its own time.
-    std::thread::sleep(Duration::from_millis(400));
     if let Some(before) = before {
+        // The program reads the clipboard in its own time.
+        std::thread::sleep(Duration::from_millis(400));
         let _ = clipboard.set_text(before);
     }
     Ok(Pasted::Typed)
