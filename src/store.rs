@@ -94,6 +94,22 @@ fn replace(file: &Path, content: &[u8]) -> Result<(), String> {
     write().map_err(|e| format!("{}: {e}", file.display()))
 }
 
+/// One Snail at a time in a folder, the app or the command line: two would each type the words, a second one writing
+/// the history would lose a line of the first, and two hooks on one shortcut have left a key stuck down. Hold what
+/// this gives for as long as that lasts; Windows lets go of it when the program ends, however it ends.
+// ponytail: per folder. Two folders (SNAIL_HOME) can still share a shortcut; a named Windows mutex if that happens.
+pub fn alone(home: &Path) -> Result<fs::File, String> {
+    let file = home.join("running.lock");
+    let say = |e: &dyn std::fmt::Display| format!("{}: {e}", file.display());
+    // Opened for writing, not for adding: Windows locks only a file it may write anywhere in.
+    let lock = OpenOptions::new().create(true).truncate(false).write(true).open(&file).map_err(|e| say(&e))?;
+    match lock.try_lock() {
+        Ok(()) => Ok(lock),
+        Err(fs::TryLockError::WouldBlock) => Err("Snail is already running: quit it first (its icon is in the tray)".into()),
+        Err(fs::TryLockError::Error(e)) => Err(say(&e)),
+    }
+}
+
 /// One writer of the history at a time: a dictation remembered while another is forgotten must not be lost.
 fn writing() -> MutexGuard<'static, ()> {
     static WRITING: Mutex<()> = Mutex::new(());
@@ -148,7 +164,10 @@ pub fn import(home: &Path, from: &Path) -> Result<usize, String> {
         all.split(|&byte| byte == b'\n').map(<[u8]>::trim_ascii).filter(|line| !line.is_empty())
     }
     let theirs = fs::read(from).map_err(|e| format!("{}: {e}", from.display()))?;
+    // A file saved by Windows tools can start with a mark that would hide its first line.
+    let theirs = theirs.strip_prefix(&[0xEF, 0xBB, 0xBF][..]).unwrap_or(&theirs);
     let file = home.join("history.ndjson");
+    let _alone = alone(home)?;
     let _one = writing();
     let ours = match fs::read(&file) {
         Err(e) if e.kind() != ErrorKind::NotFound => return Err(format!("{}: {e}", file.display())),
@@ -157,7 +176,7 @@ pub fn import(home: &Path, from: &Path) -> Result<usize, String> {
     let mut all: Vec<(u64, &[u8])> = lines(&ours).map(|line| (at(line).unwrap_or(0), line)).collect();
     let mut known: HashSet<u64> = all.iter().map(|line| line.0).collect();
     let before = all.len();
-    all.extend(lines(&theirs).filter_map(|line| Some((at(line)?, line))).filter(|line| known.insert(line.0)));
+    all.extend(lines(theirs).filter_map(|line| Some((at(line)?, line))).filter(|line| known.insert(line.0)));
     let added = all.len() - before;
     if added > 0 {
         all.sort_by_key(|line| line.0);
@@ -185,6 +204,19 @@ mod tests {
         fs::write(home.join("settings.json"), "{\"mode\":").unwrap();
         assert!(settings(&home).is_err());
         assert_eq!(fs::read_to_string(home.join("settings.json")).unwrap(), "{\"mode\":");
+        fs::remove_dir_all(home).unwrap();
+    }
+
+    #[test]
+    fn one_snail_in_a_folder_and_an_import_reads_past_a_byte_order_mark() {
+        let home = folder("alone");
+        let theirs = home.join("theirs.ndjson");
+        fs::write(&theirs, "\u{feff}{\"at\":5,\"text\":\"a\",\"raw\":\"a\",\"ms\":1}\n").unwrap();
+        let first = alone(&home).unwrap();
+        assert!(alone(&home).is_err());
+        assert!(import(&home, &theirs).is_err());
+        drop(first);
+        assert_eq!(import(&home, &theirs), Ok(1));
         fs::remove_dir_all(home).unwrap();
     }
 

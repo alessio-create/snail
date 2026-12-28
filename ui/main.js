@@ -2,6 +2,11 @@ withSnail(async (ask, hear) => {
   const $ = id => document.getElementById(id);
   // ponytail: this many at a time, the rest behind a button. A list that draws only what is on screen if it ever drags.
   const PAGE = 300;
+  // Before anything that can fail: the window has no frame of its own, so these are the only way to close it.
+  const frame = window.__TAURI__.window.getCurrentWindow();
+  $('minimize').onclick = () => frame.minimize();
+  $('maximize').onclick = () => frame.toggleMaximize();
+  $('close').onclick = () => frame.close();
   // A settings file that cannot be read is said, not hidden behind an empty window.
   const told = await ask('init').catch(problem => ($('notice').textContent = problem, $('notice').hidden = false));
   if (!told) return;
@@ -108,7 +113,9 @@ withSnail(async (ask, hear) => {
     $('language').value = settings.language;
     $('hotkey').value = settings.hotkey;
     $('mode').value = settings.mode;
-    $('mode-help').textContent = settings.mode === 'hold' ? 'Speak while you hold it' : 'Once to start, once to stop';
+    // Ctrl+Win has no key of its own to hold: it starts and stops in either mode.
+    const tapOnly = /^(ctrl\s*\+\s*win|win\s*\+\s*ctrl)$/i.test(settings.hotkey.trim());
+    $('mode-help').textContent = settings.mode !== 'hold' ? 'Once to start, once to stop' : tapOnly ? 'Ctrl+Win cannot be held: once to start, once to stop' : 'Speak while you hold it';
     $('keep').setAttribute('aria-checked', settings.keepOnClipboard);
     $('login').setAttribute('aria-checked', startAtLogin);
     $('engine-label').textContent = 'Speech model · ' + settings.model.split(/[\\/]/).pop().replace(/^ggml-|\.bin$/g, '');
@@ -150,11 +157,6 @@ withSnail(async (ask, hear) => {
   $('gear').onclick = () => panel($('settings').hidden);
   $('close-settings').onclick = () => panel(false);
   $('search').oninput = () => (showing = PAGE, draw());
-
-  const frame = window.__TAURI__.window.getCurrentWindow();
-  $('minimize').onclick = () => frame.minimize();
-  $('maximize').onclick = () => frame.toggleMaximize();
-  $('close').onclick = () => frame.close();
 
   fill();
   draw();

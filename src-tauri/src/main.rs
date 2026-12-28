@@ -51,6 +51,9 @@ fn state(snail: State<Snail>) -> Option<Signal> {
 #[tauri::command]
 fn save_settings(snail: State<Snail>, settings: Settings) -> Result<(), String> {
     settings.hotkey.parse::<Hotkey>()?;
+    // The window knows these five. What he wrote in the file by hand since it opened (his words, the model) stays.
+    let kept = store::settings(&snail.home)?;
+    let settings = Settings { hotkey: settings.hotkey, mode: settings.mode, microphone: settings.microphone, language: settings.language, keep_on_clipboard: settings.keep_on_clipboard, ..kept };
     store::save_settings(&snail.home, &settings)?;
     // Nobody hears this if Snail could not start: the settings count from the next start.
     let _ = snail.ask.send(Ask::Reload);
@@ -91,8 +94,11 @@ fn bar(app: &AppHandle, show: bool) {
 }
 
 #[tauri::command]
-fn hide_bar(app: AppHandle) {
-    bar(&app, false);
+fn hide_bar(app: AppHandle, snail: State<Snail>) {
+    // The page asks this when its timer ends, and a new dictation can have started in between: that one keeps its bar.
+    if !matches!(*snail.last.lock().unwrap(), Some(Signal::Listening | Signal::Writing { .. })) {
+        bar(&app, false);
+    }
 }
 
 const RUN: &str = r"HKCU\Software\Microsoft\Windows\CurrentVersion\Run";

@@ -69,12 +69,15 @@ pub fn start_engine(home: &Path, settings: &Settings) -> Result<Engine, String> 
 pub fn dictate(home: &Path, asks: Receiver<Ask>, signal: impl Fn(Signal) + Send + Sync + 'static) -> Result<(), String> {
     let signal = Arc::new(signal);
     let mut settings = store::settings(home)?;
+    let _alone = store::alone(home)?;
     let engine = Arc::new(Mutex::new(start_engine(home, &settings)?));
     let (tell, told) = mpsc::channel();
     let forward = tell.clone();
     std::thread::spawn(move || asks.iter().for_each(|ask| drop(forward.send(Tell::Ask(ask)))));
     let mut watch = None;
-    signal(watch_for(&mut watch, &settings.hotkey, &tell));
+    let first = watch_for(&mut watch, &settings.hotkey, &tell);
+    let mut watched = matches!(first, Signal::Ready);
+    signal(first);
 
     let start = Instant::now();
     let mut dictation = Dictation::new(settings.mode);
@@ -148,9 +151,18 @@ pub fn dictate(home: &Path, asks: Receiver<Ask>, signal: impl Fn(Signal) + Send 
                         *mic = Mic::new(&new.microphone);
                         let _ = mic.prepare();
                     }
+                    // Watching Ctrl+Win asks Windows what else runs, which takes seconds on this loop: only for a new
+                    // shortcut, or one that was refused. Another setting must not make the next press wait.
+                    let again = new.hotkey != settings.hotkey || !watched;
                     dictation = Dictation::new(new.mode);
                     settings = new;
-                    watch_for(&mut watch, &settings.hotkey, &tell)
+                    if again {
+                        let said = watch_for(&mut watch, &settings.hotkey, &tell);
+                        watched = matches!(said, Signal::Ready);
+                        said
+                    } else {
+                        Signal::Ready
+                    }
                 }
                 Err(message) => Signal::Problem { message },
             });
