@@ -79,6 +79,27 @@ cargo build --release            # target/release/snail-app.exe and snail.exe
 
 The library (`src/`) is the dictation itself: shortcut, microphone, engine, clean-up, paste, history. The app (`src-tauri/`, `ui/`) is the window, the tray and the bar on top of it.
 
+## Uninstall
+
+Open Windows Settings, Apps, Installed apps, find Snail and choose Uninstall. That removes the program, its shortcuts and its start at login. With the zip version, quit Snail from the tray and delete its folder.
+
+Your dictations, your settings and the speech engine stay in `%USERPROFILE%\.snail`. Delete that folder too if you want them gone.
+
+## Code signing policy
+
+Signed releases, once available: Free code signing provided by [SignPath.io](https://about.signpath.io), certificate by [SignPath Foundation](https://signpath.org).
+
+- Committers and reviewers: [alessio-create](https://github.com/alessio-create)
+- Approvers: [alessio-create](https://github.com/alessio-create)
+
+From the release after 0.2.0 on, the release files are built by GitHub Actions from this repository, with [this workflow](.github/workflows/build.yml). Releases 0.1.0 and 0.2.0 were built on the author's computer and are not signed.
+
+### Privacy
+
+This program will not transfer any information to other networked systems unless specifically requested by the user or the person installing or operating it.
+
+On request it downloads the speech engine from GitHub and the models from Hugging Face: that is the "Get the speech engine" button, or `get-engine.ps1`. The installer downloads Microsoft's WebView2 runtime when the computer does not have it.
+
 ## Thanks
 
 - [whisper.cpp](https://github.com/ggml-org/whisper.cpp) (MIT) writes down the speech.

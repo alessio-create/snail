@@ -1,0 +1,51 @@
+name: Build
+
+# Every pull request is tested and built. A tag v* builds the release files the same way, on GitHub's own machines,
+# so that what is published can be traced to the source at that tag.
+on:
+  pull_request:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Test
+        run: cargo test --locked
+
+      - name: Build the command line program
+        run: cargo build --release --locked -p snail
+
+      - name: Build the app and its installer
+        working-directory: src-tauri
+        run: npx --yes @tauri-apps/cli@2.13.1 build -- --locked
+
+      - name: Put the release files together
+        shell: pwsh
+        run: |
+          $version = (Get-Content src-tauri/tauri.conf.json -Raw | ConvertFrom-Json).version
+          $name = "Snail-$version-windows-x64"
+          New-Item -ItemType Directory -Force "release/$name/docs" | Out-Null
+          Copy-Item target/release/snail-app.exe, target/release/snail.exe, scripts/get-engine.ps1, README.md, LICENSE "release/$name"
+          Copy-Item docs/window.png, docs/bar.png "release/$name/docs"
+          # tar and not Compress-Archive: the zips of Windows PowerShell 5.1 hold backslash paths that other tools refuse.
+          Push-Location "release/$name"
+          tar.exe -a -cf "../$name.zip" (Get-ChildItem -Name)
+          Pop-Location
+          Copy-Item "target/release/bundle/nsis/Snail_${version}_x64-setup.exe" release/
+          Get-FileHash release/*.exe, release/*.zip -Algorithm SHA256 | Format-List Hash, Path
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: snail-windows-x64
+          path: |
+            release/*.exe
+            release/*.zip
+          if-no-files-found: error
