@@ -1,7 +1,7 @@
 {
   "$schema": "https://schema.tauri.app/config/2",
   "productName": "Snail",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "identifier": "com.snail.dictation",
   "build": {
     "frontendDist": "../ui"
@@ -43,6 +43,13 @@
     }
   },
   "bundle": {
-    "active": false
+    "active": true,
+    "targets": ["nsis"],
+    "icon": ["icons/icon.ico"],
+    "license": "AGPL-3.0-only",
+    "shortDescription": "Dictation that runs on your own computer",
+    "resources": {
+      "../scripts/get-engine.ps1": "get-engine.ps1"
+    }
   }
 }

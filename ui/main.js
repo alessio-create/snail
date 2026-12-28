@@ -8,7 +8,7 @@ withSnail(async (ask, hear) => {
   $('maximize').onclick = () => frame.toggleMaximize();
   $('close').onclick = () => frame.close();
   // A settings file that cannot be read is said, not hidden behind an empty window.
-  const told = await ask('init').catch(problem => ($('notice').textContent = problem, $('notice').hidden = false));
+  const told = await ask('init').catch(problem => ($('notice-text').textContent = problem, $('notice').hidden = false));
   if (!told) return;
   let { settings, history, microphones, startAtLogin } = told;
   let showing = PAGE;
@@ -93,7 +93,10 @@ withSnail(async (ask, hear) => {
     $('chip').dataset.state = $('engine').dataset.state = now;
     $('chip-label').textContent = LABELS[now] || 'Starting';
     $('notice').hidden = now !== 'problem';
-    $('notice').textContent = signal?.message ? signal.message[0].toUpperCase() + signal.message.slice(1) : '';
+    $('notice-text').textContent = signal?.message ? signal.message[0].toUpperCase() + signal.message.slice(1) : '';
+    // A fresh install has no engine yet: the script that comes with Snail downloads it.
+    $('get-engine').hidden = !/^(speech engine|speech model|voice detection model) not found/.test(signal?.message || '');
+    $('get-engine').disabled = false;
     if (now !== 'listening') meter(0);
   }
 
@@ -155,6 +158,17 @@ withSnail(async (ask, hear) => {
     $('gear').setAttribute('aria-expanded', open);
   }
   $('gear').onclick = () => panel($('settings').hidden);
+  $('get-engine').onclick = async () => {
+    $('get-engine').disabled = true;
+    try {
+      await ask('get_engine');
+      $('notice-text').textContent = 'Downloading in the window that just opened. Snail starts again when it is done.';
+      $('get-engine').hidden = true;
+    } catch (problem) {
+      $('notice-text').textContent = problem;
+      $('get-engine').disabled = false;
+    }
+  };
   $('close-settings').onclick = () => panel(false);
   $('search').oninput = () => (showing = PAGE, draw());
 

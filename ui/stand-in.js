@@ -1,6 +1,6 @@
 // Answers in place of Snail when a page is opened as a plain file, to look at it without the app: made-up dictations,
 // no engine. api.js loads this only when there is no app around the page.
-//   index.html?state=listening   ready (default), listening, writing, pasted, nothing, problem
+//   index.html?state=listening   ready (default), listening, writing, pasted, nothing, problem, noengine
 //   index.html?settings          with the settings open
 //   index.html?q=some+words      with a search typed in
 //   bar.html?state=writing
@@ -29,6 +29,7 @@
     pasted: [{ kind: 'pasted', dictation: history[0], onClipboard: false }],
     nothing: [{ kind: 'nothing' }],
     problem: [{ kind: 'problem', message: 'the microphone is silent: unmute it, or restart the Windows Audio service' }],
+    noengine: [{ kind: 'problem', message: 'speech engine not found: C:/Users/you/.snail/engine/whisper-server.exe' }],
   }[asked.get('state') || 'ready'];
 
   const commands = {

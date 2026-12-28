@@ -14,6 +14,7 @@ use std::sync::Mutex;
 use std::sync::mpsc::{self, Sender};
 use tauri::menu::{Menu, MenuItem};
 use tauri::tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent};
+use tauri::path::BaseDirectory;
 use tauri::{AppHandle, Emitter, Manager, PhysicalPosition, State, WindowEvent};
 use windows::Win32::UI::WindowsAndMessaging::{GWL_EXSTYLE, GetWindowLongPtrW, SW_HIDE, SW_SHOWNOACTIVATE, SetWindowLongPtrW, ShowWindowAsync, WS_EX_APPWINDOW, WS_EX_TOOLWINDOW};
 
@@ -101,6 +102,26 @@ fn hide_bar(app: AppHandle, snail: State<Snail>) {
     }
 }
 
+/// Downloads the speech engine with the script that comes with Snail, in a window of its own so the download is seen,
+/// then starts Snail again: the engine is looked for only when Snail starts. If the script fails its window stays open
+/// with the reason.
+#[tauri::command]
+fn get_engine(app: AppHandle) -> Result<(), String> {
+    let script = app.path().resolve("get-engine.ps1", BaseDirectory::Resource).map_err(|e| e.to_string())?;
+    if !script.is_file() {
+        return Err(format!("{} is missing: get it from Snail's page and run it", script.display()));
+    }
+    std::thread::spawn(move || {
+        const CREATE_NEW_CONSOLE: u32 = 0x10;
+        // Through cmd, written out whole: it keeps the window open after a failure, and the path may hold spaces.
+        let run = format!("/c powershell -NoProfile -ExecutionPolicy Bypass -File \"{}\" || (pause & exit /b 1)", script.display());
+        if Command::new("cmd").raw_arg(run).creation_flags(CREATE_NEW_CONSOLE).status().is_ok_and(|done| done.success()) {
+            app.restart();
+        }
+    });
+    Ok(())
+}
+
 const RUN: &str = r"HKCU\Software\Microsoft\Windows\CurrentVersion\Run";
 
 fn reg(args: &[&str]) -> Result<Output, String> {
@@ -134,7 +155,7 @@ fn main() {
         .manage(Snail { home: home.clone(), ask, last: Mutex::new(None) })
         // First, as its guide asks: a second Snail only brings the first one to the front.
         .plugin(tauri_plugin_single_instance::init(|app, _, _| open(app)))
-        .invoke_handler(tauri::generate_handler![init, state, save_settings, forget, start_at_login, cancel, hide_bar])
+        .invoke_handler(tauri::generate_handler![init, state, save_settings, forget, start_at_login, cancel, hide_bar, get_engine])
         .on_window_event(|window, event| {
             // Closing the window leaves Snail in the tray, where Quit is.
             if let WindowEvent::CloseRequested { api, .. } = event {

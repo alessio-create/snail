@@ -60,7 +60,10 @@ main { flex: 1; min-width: 0; display: flex; flex-direction: column; }
 [data-state="writing"] > .dot { background: var(--text); animation: pulse 1s ease-in-out infinite; }
 @keyframes pulse { 50% { opacity: .3; } }
 
-.notice { flex: none; margin: 0; padding: 0 24px 8px; color: var(--red); user-select: text; }
+.notice { flex: none; margin: 0; padding: 0 24px 8px; color: var(--red); user-select: text; display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+.notice[hidden] { display: none; }
+.notice button { flex: none; height: 28px; padding: 0 12px; border: 0; border-radius: 7px; background: var(--text); color: var(--ground); font-weight: 600; font-size: 12.5px; }
+.notice button:disabled { opacity: 0.5; cursor: default; }
 
 .list { flex: 1; min-height: 0; overflow: auto; padding: 0 24px 24px; scrollbar-width: thin; scrollbar-color: var(--edge) transparent; }
 .day { display: flex; align-items: baseline; gap: 10px; padding: 14px 0 4px; }

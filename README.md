@@ -29,17 +29,13 @@ How fast: on the author's laptop (NVIDIA RTX 4060) a 20-second dictation takes o
 
 ## Install
 
-1. Download `Snail-0.1.0-windows-x64.zip` from the Releases page and unzip it where you want Snail to live.
-2. Get the speech engine and the models. In that folder, run:
+1. Download `Snail_0.2.0_x64-setup.exe` from the [Releases page](https://github.com/alessio-create/snail/releases) and run it. It installs for your user only, with no administrator rights.
+2. Start Snail. The first time it says the speech engine is not found: press **Get the speech engine**. A window opens and downloads whisper.cpp and two models into `%USERPROFILE%\.snail` (about 1.3 GB to download and 1.8 GB on disk with an NVIDIA card, 0.6 GB without), checks each file against its publisher's checksum, and Snail starts again by itself.
+3. Press Ctrl+Win, speak, press Ctrl+Win again.
 
-   ```powershell
-   powershell -ExecutionPolicy Bypass -File get-engine.ps1
-   ```
+If the engine does not start on your graphics card, delete `%USERPROFILE%\.snail\engine` and run `get-engine.ps1 -Cpu` from Snail's folder for the processor build.
 
-   It downloads whisper.cpp and two models into `%USERPROFILE%\.snail` (about 1.3 GB to download and 1.8 GB on disk with an NVIDIA card, 0.6 GB without) and checks each file against its publisher's checksum.
-3. Start `snail-app.exe`, press Ctrl+Win, speak, press Ctrl+Win again.
-
-If the engine does not start on your graphics card, delete `%USERPROFILE%\.snail\engine` and run `get-engine.ps1 -Cpu` for the processor build.
+Without the installer: download `Snail-0.2.0-windows-x64.zip`, unzip it where you want Snail to live, and start `snail-app.exe`. The zip also holds `snail.exe`, the command line program.
 
 The program is not signed, so Windows SmartScreen asks before the first start: choose "More info", then "Run anyway".
 

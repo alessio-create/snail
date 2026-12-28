@@ -1,12 +1,12 @@
 [package]
 name = "snail-app"
-version = "0.1.0"
+version = "0.2.0"
 edition = "2024"
 license = "AGPL-3.0-only"
 description = "Snail's window: every dictation, the settings, and the bar that shows while you speak."
 
 [build-dependencies]
-tauri-build = "2"
+tauri-build = { version = "2", features = [] }
 
 [dependencies]
 snail = { path = ".." }
