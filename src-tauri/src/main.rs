@@ -1,5 +1,5 @@
-//! Snail's window: every dictation and the settings. It lives in the tray, and the dictating itself is the
-//! library's loop on a thread of its own.
+//! Snail's window: every dictation and the settings, and the bar that shows while he speaks. It lives in the tray,
+//! and the dictating itself is the library's loop on a thread of its own.
 
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
@@ -14,7 +14,8 @@ use std::sync::Mutex;
 use std::sync::mpsc::{self, Sender};
 use tauri::menu::{Menu, MenuItem};
 use tauri::tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent};
-use tauri::{AppHandle, Emitter, Manager, State, WindowEvent};
+use tauri::{AppHandle, Emitter, Manager, PhysicalPosition, State, WindowEvent};
+use windows::Win32::UI::WindowsAndMessaging::{SW_HIDE, SW_SHOWNOACTIVATE, ShowWindowAsync};
 
 struct Snail {
     home: PathBuf,
@@ -61,6 +62,32 @@ fn forget(snail: State<Snail>, at: u64) -> Result<(), String> {
     store::forget(&snail.home, at)
 }
 
+#[tauri::command]
+fn cancel(snail: State<Snail>) {
+    let _ = snail.ask.send(Ask::Cancel);
+}
+
+/// Shows the bar at the bottom centre of the main screen, or hides it. Never through the window's own `show`: that
+/// one makes it the active window, and the words would then be pasted into the bar instead of the program he types in.
+/// (Its window is `focusable: false` as well, so a click on Cancel does not take the keyboard either.)
+fn bar(app: &AppHandle, show: bool) {
+    let Some(bar) = app.get_webview_window("bar") else { return };
+    if show && let (Ok(Some(screen)), Ok(size)) = (bar.primary_monitor(), bar.outer_size()) {
+        let area = screen.work_area();
+        let x = area.position.x + (area.size.width as i32 - size.width as i32) / 2;
+        let above_the_taskbar = (16.0 * screen.scale_factor()) as i32;
+        let _ = bar.set_position(PhysicalPosition::new(x, area.position.y + area.size.height as i32 - size.height as i32 - above_the_taskbar));
+    }
+    if let Ok(window) = bar.hwnd() {
+        let _ = unsafe { ShowWindowAsync(window, if show { SW_SHOWNOACTIVATE } else { SW_HIDE }) };
+    }
+}
+
+#[tauri::command]
+fn hide_bar(app: AppHandle) {
+    bar(&app, false);
+}
+
 const RUN: &str = r"HKCU\Software\Microsoft\Windows\CurrentVersion\Run";
 
 fn reg(args: &[&str]) -> Result<Output, String> {
@@ -87,10 +114,14 @@ fn open(app: &AppHandle) {
 }
 
 fn main() {
+    let home = store::home().expect("Snail's folder");
+    let (ask, asks) = mpsc::channel();
     tauri::Builder::default()
+        // Before the windows are there: their pages ask for this as soon as they load.
+        .manage(Snail { home: home.clone(), ask, last: Mutex::new(None) })
         // First, as its guide asks: a second Snail only brings the first one to the front.
         .plugin(tauri_plugin_single_instance::init(|app, _, _| open(app)))
-        .invoke_handler(tauri::generate_handler![init, state, save_settings, forget, start_at_login])
+        .invoke_handler(tauri::generate_handler![init, state, save_settings, forget, start_at_login, cancel, hide_bar])
         .on_window_event(|window, event| {
             // Closing the window leaves Snail in the tray, where Quit is.
             if let WindowEvent::CloseRequested { api, .. } = event {
@@ -98,11 +129,7 @@ fn main() {
                 let _ = window.hide();
             }
         })
-        .setup(|app| {
-            let home = store::home()?;
-            let (ask, asks) = mpsc::channel();
-            app.manage(Snail { home: home.clone(), ask, last: Mutex::new(None) });
-
+        .setup(move |app| {
             let menu = Menu::with_items(app, &[&MenuItem::with_id(app, "open", "Open", true, None::<&str>)?, &MenuItem::with_id(app, "quit", "Quit", true, None::<&str>)?])?;
             let tray = TrayIconBuilder::new()
                 .icon(app.default_window_icon().expect("icons/icon.ico").clone())
@@ -131,6 +158,10 @@ fn main() {
                         // After these the loop is ready again without saying so.
                         let stands = if matches!(signal, Signal::Pasted { .. } | Signal::Nothing) { Signal::Ready } else { signal.clone() };
                         *app.state::<Snail>().last.lock().unwrap() = Some(stands);
+                    }
+                    // The page draws what the bar says and hides it when it has been read.
+                    if matches!(signal, Signal::Listening | Signal::Problem { .. }) {
+                        bar(&app, true);
                     }
                     let _ = app.emit("signal", signal);
                 };

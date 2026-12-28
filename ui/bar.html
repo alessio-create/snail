@@ -1,0 +1,44 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Snail bar</title>
+<link rel="stylesheet" href="bar.css">
+</head>
+<body>
+
+<div id="pill" class="pill" role="status">
+
+<div class="state listening">
+<span class="recording" aria-hidden="true"></span>
+<span id="bars" class="bars" role="img" aria-label="Voice level"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></span>
+<span class="right"><span id="timer" class="mono">0:00</span><button class="cancel" aria-label="Cancel"><svg width="10" height="10" viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.4" aria-hidden="true"><path d="M2.5 2.5l7 7M9.5 2.5l-7 7"/></svg></button></span>
+</div>
+
+<div class="state writing">
+<svg class="spinner" width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M8 2a6 6 0 1 1-6 6"/></svg>
+<span class="strong">Writing</span>
+<span class="right"><button class="cancel" aria-label="Cancel"><svg width="10" height="10" viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.4" aria-hidden="true"><path d="M2.5 2.5l7 7M9.5 2.5l-7 7"/></svg></button></span>
+</div>
+
+<div class="state pasted">
+<svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 8.5l3.2 3.2L13 5"/></svg>
+<span id="pasted" class="strong">Pasted</span>
+<span id="wait" class="mono"></span>
+</div>
+
+<div class="state nothing">
+<span class="mono">Nothing heard</span>
+</div>
+
+<div class="state problem">
+<svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M8 4v5M8 11.8v.2"/></svg>
+<span id="message" class="strong"></span>
+</div>
+
+</div>
+
+<script src="api.js"></script>
+<script src="bar.js"></script>
+</body>
+</html>

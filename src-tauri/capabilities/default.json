@@ -3,7 +3,8 @@
   "identifier": "default",
   "description": "What the pages may ask of the window they are in; Snail's own commands need no entry here.",
   "windows": [
-    "main"
+    "main",
+    "bar"
   ],
   "permissions": [
     "core:default",

@@ -44,8 +44,11 @@
     window: { getCurrentWindow: () => ({ minimize() {}, toggleMaximize() {}, close() {} }) },
   };
 
-  // The bar's window is see-through: give it the grey of the mockup to stand on.
-  if (location.pathname.endsWith('bar.html')) document.documentElement.style.background = '#2b2e33';
+  // The bar's window is see-through and 360 by 56: give it that size, and the grey of the mockup to stand on.
+  if (location.pathname.endsWith('bar.html')) {
+    document.documentElement.style.background = '#2b2e33';
+    document.body.style.cssText = 'width: 360px; height: 56px; margin: 32px auto';
+  }
   setTimeout(() => {
     if (asked.has('settings')) document.getElementById('gear')?.click();
     if (asked.has('q')) {

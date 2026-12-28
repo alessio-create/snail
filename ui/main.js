@@ -2,7 +2,10 @@ withSnail(async (ask, hear) => {
   const $ = id => document.getElementById(id);
   // ponytail: this many at a time, the rest behind a button. A list that draws only what is on screen if it ever drags.
   const PAGE = 300;
-  let { settings, history, microphones, startAtLogin } = await ask('init');
+  // A settings file that cannot be read is said, not hidden behind an empty window.
+  const told = await ask('init').catch(problem => ($('notice').textContent = problem, $('notice').hidden = false));
+  if (!told) return;
+  let { settings, history, microphones, startAtLogin } = told;
   let showing = PAGE;
 
   // Accents and capitals do not count: «pero» finds «Però».

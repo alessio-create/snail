@@ -20,6 +20,22 @@
         "decorations": false,
         "visible": false,
         "backgroundColor": "#0e0e0e"
+      },
+      {
+        "label": "bar",
+        "title": "Snail bar",
+        "url": "bar.html",
+        "width": 360,
+        "height": 56,
+        "decorations": false,
+        "transparent": true,
+        "shadow": false,
+        "alwaysOnTop": true,
+        "skipTaskbar": true,
+        "resizable": false,
+        "focus": false,
+        "focusable": false,
+        "visible": false
       }
     ],
     "security": {
