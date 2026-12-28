@@ -10,7 +10,7 @@ const HELP: &str = "snail                     dictate: press the shortcut, speak
 snail transcribe <wav>    write down a 16 kHz WAV file
 snail microphones         list the microphones
 snail check               open the microphone for a second and say how it sounds (nothing is kept)
-snail import <file>       add the dictations of another history (the old companion's) that are not here yet";
+snail import <file>       add the dictations of another history file that are not here yet";
 
 fn main() {
     let args: Vec<String> = std::env::args().skip(1).collect();

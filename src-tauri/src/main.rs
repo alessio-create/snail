@@ -1,4 +1,4 @@
-//! Snail's window: every dictation and the settings, and the bar that shows while he speaks. It lives in the tray,
+//! Snail's window: every dictation and the settings, and the bar that shows while you speak. It lives in the tray,
 //! and the dictating itself is the library's loop on a thread of its own.
 
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
@@ -51,7 +51,7 @@ fn state(snail: State<Snail>) -> Option<Signal> {
 #[tauri::command]
 fn save_settings(snail: State<Snail>, settings: Settings) -> Result<(), String> {
     settings.hotkey.parse::<Hotkey>()?;
-    // The window knows these five. What he wrote in the file by hand since it opened (his words, the model) stays.
+    // The window knows these five. What was written in the file by hand since it opened (your own words, the model) stays.
     let kept = store::settings(&snail.home)?;
     let settings = Settings { hotkey: settings.hotkey, mode: settings.mode, microphone: settings.microphone, language: settings.language, keep_on_clipboard: settings.keep_on_clipboard, ..kept };
     store::save_settings(&snail.home, &settings)?;
@@ -71,7 +71,7 @@ fn cancel(snail: State<Snail>) {
 }
 
 /// Shows the bar at the bottom centre of the main screen, or hides it. Never through the window's own `show`: that
-/// one makes it the active window, and the words would then be pasted into the bar instead of the program he types in.
+/// one makes it the active window, and the words would then be pasted into the bar instead of the program you are typing in.
 /// (Its window is `focusable: false` as well, so a click on Cancel does not take the keyboard either.)
 fn bar(app: &AppHandle, show: bool) {
     let Some(bar) = app.get_webview_window("bar") else { return };
@@ -109,7 +109,7 @@ fn reg(args: &[&str]) -> Result<Output, String> {
     if done.status.success() { Ok(done) } else { Err(String::from_utf8_lossy(&done.stderr).trim().into()) }
 }
 
-/// Windows starts what its Run key names. Hidden: at login Snail goes to the tray, not in front of his work.
+/// Windows starts what its Run key names. Hidden: at login Snail goes to the tray, not in front of your work.
 #[tauri::command]
 fn start_at_login(on: bool) -> Result<(), String> {
     let exe = std::env::current_exe().map_err(|e| e.to_string())?;

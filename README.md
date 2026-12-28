@@ -1,0 +1,92 @@
+# Snail
+
+Dictation for Windows that runs on your own computer. Press a shortcut, speak, press it again: the words land where you are typing.
+
+![Snail's window: every dictation, by day](docs/window.png)
+
+Snail is free and open source. The speech model runs on your machine through [whisper.cpp](https://github.com/ggml-org/whisper.cpp), so nothing you say leaves it. It is small on purpose: one shortcut, one window, one bar.
+
+![The bar while you speak](docs/bar.png)
+
+## What it does
+
+- **Dictates in any program.** Ctrl+Win, or the shortcut you choose, starts and stops a dictation wherever the cursor is. Press twice, or hold to talk.
+- **Pastes, and keeps the words.** The text is pasted where you were typing and stays on the clipboard: if a paste misses, Ctrl+V still has it. Every dictation is saved before it is pasted, so a crash or a busy program does not lose it.
+- **A bar that says what is happening.** While you speak (with your voice level and a timer), while Snail writes, when it has pasted and how long that took, and what went wrong when something did. It never takes the keyboard from the program you are in.
+- **Every dictation, searchable.** One window with all of them by day: search by words in any order, copy, delete.
+- **Spoken line breaks.** Say "new line" (or "a capo", "nuova riga") and you get one.
+- **Clean-up.** Filler sounds and stray punctuation are removed. English and Italian today, or automatic between the two.
+- **Your own words.** A list of names and terms the model should know, with corrections (`heard = meant`), in the settings file.
+- **Out of the way.** It lives in the tray and can start with Windows.
+
+## Requirements
+
+- Windows 10 or 11, 64-bit. The window uses WebView2, which Windows 11 includes and Windows 10 gets with Microsoft Edge.
+- An NVIDIA graphics card for fast dictation. Without one Snail runs on the processor and takes longer.
+
+How fast: on the author's laptop (NVIDIA RTX 4060) with this engine and model, 989 dictations took a median of half a second to write down, for a median of 26 seconds of speech. Other heavy work on the graphics card at the same time slows it.
+
+## Install
+
+1. Download `Snail-0.1.0-windows-x64.zip` from the Releases page and unzip it where you want Snail to live.
+2. Get the speech engine and the models. In that folder, run:
+
+   ```powershell
+   powershell -ExecutionPolicy Bypass -File get-engine.ps1
+   ```
+
+   It downloads whisper.cpp and two models into `%USERPROFILE%\.snail` (about 1.3 GB to download and 1.8 GB on disk with an NVIDIA card, 0.6 GB without) and checks each file against its publisher's checksum.
+3. Start `snail-app.exe`, press Ctrl+Win, speak, press Ctrl+Win again.
+
+The program is not signed, so Windows SmartScreen asks before the first start: choose "More info", then "Run anyway".
+
+Only one dictation app should hold a shortcut at a time. Two of them on the same keys can leave a key stuck down.
+
+## The keyboard hook
+
+To see the shortcut in every program, Snail installs a low-level keyboard hook. It compares each key with one shortcut and nothing else: it never keeps, logs or sends what you type. The code is in [src/hotkey.rs](src/hotkey.rs), about 260 lines.
+
+## Where things are
+
+Everything Snail keeps is in `%USERPROFILE%\.snail` (or the folder in `SNAIL_HOME`):
+
+| File | What it is |
+|---|---|
+| `settings.json` | Shortcut, mode, microphone, language, clean-up, your own words, engine paths |
+| `history.ndjson` | Every dictation, one line each: time, text, what the model heard, seconds spoken, seconds waited |
+| `engine/`, `models/` | whisper.cpp and the models, from `get-engine.ps1` |
+| `engine.log` | What the speech engine said when it started |
+
+## Command line
+
+`snail.exe` does the same dictation without the window, plus a few tools:
+
+```text
+snail                     dictate: press the shortcut, speak, press it again
+snail transcribe <wav>    write down a 16 kHz WAV file
+snail microphones         list the microphones
+snail check               open the microphone for a second and say how it sounds (nothing is kept)
+snail import <file>       add the dictations of another history file that are not here yet
+```
+
+## Build it
+
+Rust (stable, 1.89 or newer). No Node, no bundler: the window is plain HTML, CSS and JavaScript in `ui/`, inside a [Tauri 2](https://tauri.app) shell.
+
+```bash
+cargo test                       # the library's tests
+cargo build --release            # target/release/snail-app.exe and snail.exe
+```
+
+The library (`src/`) is the dictation itself: shortcut, microphone, engine, clean-up, paste, history. The app (`src-tauri/`, `ui/`) is the window, the tray and the bar on top of it.
+
+## Thanks
+
+- [whisper.cpp](https://github.com/ggml-org/whisper.cpp) (MIT) writes down the speech.
+- [Tauri](https://tauri.app) (MIT or Apache 2.0) is the window.
+- [Handy](https://github.com/cjpais/Handy) (MIT): the floating bar takes its shape from Handy's.
+- [Inter](https://rsms.me/inter/) and [JetBrains Mono](https://www.jetbrains.com/lp/mono/) (SIL Open Font License), in `ui/fonts/` with their licences.
+
+## Licence
+
+[AGPL-3.0](LICENSE).
