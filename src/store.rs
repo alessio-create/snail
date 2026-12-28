@@ -2,6 +2,7 @@
 
 use crate::text::{Cleanup, Language};
 use serde::{Deserialize, Serialize};
+use std::collections::HashSet;
 use std::fs::{self, OpenOptions};
 use std::io::{ErrorKind, Write};
 use std::path::{Path, PathBuf};
@@ -138,6 +139,33 @@ pub fn forget(home: &Path, at: u64) -> Result<(), String> {
     if kept.len() == all.len() { Ok(()) } else { replace(&file, &kept) }
 }
 
+/// Adds the dictations of another history file that are not here yet, told apart by their time, and leaves the
+/// history in the order they were said. Says how many came in. Lines are copied as they are written, so nothing a
+/// line holds is lost; a damaged line of ours stays, at the top, and one of theirs is not taken.
+pub fn import(home: &Path, from: &Path) -> Result<usize, String> {
+    let at = |line: &[u8]| serde_json::from_slice::<Dictation>(line).ok().map(|d| d.at);
+    fn lines(all: &[u8]) -> impl Iterator<Item = &[u8]> {
+        all.split(|&byte| byte == b'\n').map(<[u8]>::trim_ascii).filter(|line| !line.is_empty())
+    }
+    let theirs = fs::read(from).map_err(|e| format!("{}: {e}", from.display()))?;
+    let file = home.join("history.ndjson");
+    let _one = writing();
+    let ours = match fs::read(&file) {
+        Err(e) if e.kind() != ErrorKind::NotFound => return Err(format!("{}: {e}", file.display())),
+        read => read.unwrap_or_default(),
+    };
+    let mut all: Vec<(u64, &[u8])> = lines(&ours).map(|line| (at(line).unwrap_or(0), line)).collect();
+    let mut known: HashSet<u64> = all.iter().map(|line| line.0).collect();
+    let before = all.len();
+    all.extend(lines(&theirs).filter_map(|line| Some((at(line)?, line))).filter(|line| known.insert(line.0)));
+    let added = all.len() - before;
+    if added > 0 {
+        all.sort_by_key(|line| line.0);
+        replace(&file, &all.iter().flat_map(|line| [line.1, b"\n".as_slice()]).collect::<Vec<_>>().concat())?;
+    }
+    Ok(added)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -187,6 +215,31 @@ mod tests {
         assert_eq!(history(&home), [said(3), said(1)]);
         assert!(fs::read_to_string(home.join("history.ndjson")).unwrap().contains("{\"at\":2,\n"), "the damaged line");
         assert!(!home.join("history.new").exists());
+        fs::remove_dir_all(home).unwrap();
+    }
+
+    #[test]
+    fn importing_adds_what_is_missing_once_and_keeps_the_order_of_time() {
+        let home = folder("import");
+        let said = |at, text: &str| Dictation { at, text: text.into(), raw: String::new(), ms: 900, processing_ms: 200 };
+        let theirs = home.join("theirs.ndjson");
+        let line = |d: &Dictation| serde_json::to_string(d).unwrap();
+        let old = [line(&said(5, "five")), line(&said(10, "theirs")), "{\"at\":7,".into(), line(&said(20, "twenty")).replace('}', ",\"app\":\"notes\"}\r"), line(&said(20, "again"))];
+        fs::write(&theirs, old.join("\n")).unwrap();
+        assert_eq!(import(&home, &theirs), Ok(3), "into an empty history");
+        fs::remove_file(home.join("history.ndjson")).unwrap();
+
+        remember(&home, &said(10, "ours")).unwrap();
+        fs::OpenOptions::new().append(true).open(home.join("history.ndjson")).unwrap().write_all(b"{\"at\":\n").unwrap();
+        remember(&home, &said(30, "thirty")).unwrap();
+        assert_eq!(import(&home, &theirs), Ok(2));
+        assert_eq!(history(&home), [said(30, "thirty"), said(20, "twenty"), said(10, "ours"), said(5, "five")]);
+        let written = fs::read_to_string(home.join("history.ndjson")).unwrap();
+        assert!(written.starts_with("{\"at\":\n"), "our damaged line is kept");
+        assert!(written.contains("\"app\":\"notes\""), "a line comes in as it was written");
+        assert_eq!(import(&home, &theirs), Ok(0), "twice adds nothing");
+        assert_eq!(fs::read_to_string(home.join("history.ndjson")).unwrap(), written);
+        assert!(import(&home, &home.join("missing.ndjson")).is_err());
         fs::remove_dir_all(home).unwrap();
     }
 

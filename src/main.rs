@@ -9,7 +9,8 @@ use std::time::{Duration, Instant};
 const HELP: &str = "snail                     dictate: press the shortcut, speak, press it again
 snail transcribe <wav>    write down a 16 kHz WAV file
 snail microphones         list the microphones
-snail check               open the microphone for a second and say how it sounds (nothing is kept)";
+snail check               open the microphone for a second and say how it sounds (nothing is kept)
+snail import <file>       add the dictations of another history (the old companion's) that are not here yet";
 
 fn main() {
     let args: Vec<String> = std::env::args().skip(1).collect();
@@ -18,6 +19,7 @@ fn main() {
         ["transcribe", file] => transcribe(Path::new(file)),
         ["microphones"] => mic::devices().map(|names| names.iter().for_each(|n| println!("{n}"))),
         ["check"] => check(),
+        ["import", file] => store::home().and_then(|home| store::import(&home, Path::new(file))).map(|added| println!("{added} dictations added")),
         _ => Err(HELP.into()),
     };
     if let Err(message) = done {

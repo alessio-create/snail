@@ -244,7 +244,11 @@ mod tests {
     /// Needs Snail's old companion running. `cargo test -- --ignored`
     #[test]
     #[ignore]
-    fn sees_the_old_companion() {
+    fn leaves_ctrl_win_to_the_old_companion() {
         assert!(companion_running());
+        let (tell, _told) = mpsc::channel();
+        let mut watch = None;
+        assert_eq!(watch_for(&mut watch, "Ctrl+Win", &tell), Signal::Problem { message: "Another dictation app holds Ctrl+Win".into() });
+        assert!(watch.is_none(), "no hook of ours");
     }
 }
