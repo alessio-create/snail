@@ -10,7 +10,9 @@ The first public version: dictation for Windows that runs on your own computer.
 
 Known limits
 
+- Tested on one PC: Windows 11 with an NVIDIA card, with the graphics card engine and with the processor engine. Windows 10 is untested.
 - Windows only. English and Italian clean-up.
+- The speech engine needs the Microsoft Visual C++ Redistributable 2015-2022 (x64).
 - No text while you speak: the words arrive after you stop.
 - The program is not signed, so Windows SmartScreen asks before the first start.
 - No installer yet: unzip, run `get-engine.ps1`, start `snail-app.exe`.

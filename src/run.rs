@@ -75,9 +75,7 @@ pub fn dictate(home: &Path, asks: Receiver<Ask>, signal: impl Fn(Signal) + Send 
     let forward = tell.clone();
     std::thread::spawn(move || asks.iter().for_each(|ask| drop(forward.send(Tell::Ask(ask)))));
     let mut watch = None;
-    let first = watch_for(&mut watch, &settings.hotkey, &tell);
-    let mut watched = matches!(first, Signal::Ready);
-    signal(first);
+    signal(watch_for(&mut watch, &settings.hotkey, &tell));
 
     let start = Instant::now();
     let mut dictation = Dictation::new(settings.mode);
@@ -151,18 +149,9 @@ pub fn dictate(home: &Path, asks: Receiver<Ask>, signal: impl Fn(Signal) + Send 
                         *mic = Mic::new(&new.microphone);
                         let _ = mic.prepare();
                     }
-                    // Watching Ctrl+Win asks Windows what else runs, which takes seconds on this loop: only for a new
-                    // shortcut, or one that was refused. Another setting must not make the next press wait.
-                    let again = new.hotkey != settings.hotkey || !watched;
                     dictation = Dictation::new(new.mode);
                     settings = new;
-                    if again {
-                        let said = watch_for(&mut watch, &settings.hotkey, &tell);
-                        watched = matches!(said, Signal::Ready);
-                        said
-                    } else {
-                        Signal::Ready
-                    }
+                    watch_for(&mut watch, &settings.hotkey, &tell)
                 }
                 Err(message) => Signal::Problem { message },
             });
@@ -173,13 +162,6 @@ pub fn dictate(home: &Path, asks: Receiver<Ask>, signal: impl Fn(Signal) + Send 
 /// Watches for this shortcut from now on: Ready, or the Problem that keeps it from being watched.
 fn watch_for(watch: &mut Watch, shortcut: &str, tell: &Sender<Tell>) -> Signal {
     let watched = shortcut.parse().and_then(|hotkey| {
-        if hotkey == Hotkey::CtrlWin && companion_running() {
-            // No hook of ours on Ctrl+Win, not even one already there for another shortcut.
-            if let Some(change) = watch {
-                let _ = change.send(None);
-            }
-            return Err("Another dictation app holds Ctrl+Win".into());
-        }
         match watch {
             Some(change) => change.send(Some(hotkey)).map_err(|e| e.to_string()),
             None => {
@@ -190,18 +172,6 @@ fn watch_for(watch: &mut Watch, shortcut: &str, tell: &Sender<Tell>) -> Signal {
         }
     });
     watched.map_or_else(|message| Signal::Problem { message }, |()| Signal::Ready)
-}
-
-/// Snail's old companion watches Ctrl+Win with a hook of its own, and two hooks on one shortcut have left the Windows
-/// key stuck down. If Windows will not say what is running, the shortcut is watched.
-fn companion_running() -> bool {
-    use std::os::windows::process::CommandExt;
-    const CREATE_NO_WINDOW: u32 = 0x0800_0000;
-    let running = std::process::Command::new("powershell")
-        .args(["-NoProfile", "-NonInteractive", "-Command", "(Get-CimInstance Win32_Process).CommandLine"])
-        .creation_flags(CREATE_NO_WINDOW)
-        .output();
-    running.is_ok_and(|all| String::from_utf8_lossy(&all.stdout).to_lowercase().contains(r"snail\companion\scripts\hook.ps1"))
 }
 
 /// One dictation at a time uses these: a panic in the last one must not end the next.
@@ -251,16 +221,5 @@ mod tests {
         assert_eq!(pasted, expected);
         assert_eq!(serde_json::to_string(&Signal::Writing { spoken_ms: 900 }).unwrap(), r#"{"kind":"writing","spokenMs":900}"#);
         assert_eq!(serde_json::to_string(&Signal::Ready).unwrap(), r#"{"kind":"ready"}"#);
-    }
-
-    /// Needs Snail's old companion running. `cargo test -- --ignored`
-    #[test]
-    #[ignore]
-    fn leaves_ctrl_win_to_the_old_companion() {
-        assert!(companion_running());
-        let (tell, _told) = mpsc::channel();
-        let mut watch = None;
-        assert_eq!(watch_for(&mut watch, "Ctrl+Win", &tell), Signal::Problem { message: "Another dictation app holds Ctrl+Win".into() });
-        assert!(watch.is_none(), "no hook of ours");
     }
 }

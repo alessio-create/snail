@@ -22,9 +22,10 @@ Snail is free and open source. The speech model runs on your machine through [wh
 ## Requirements
 
 - Windows 10 or 11, 64-bit. The window uses WebView2, which Windows 11 includes and Windows 10 gets with Microsoft Edge.
+- The [Microsoft Visual C++ Redistributable 2015-2022 (x64)](https://aka.ms/vs/17/release/vc_redist.x64.exe). Many PCs already have it; the speech engine does not start without it.
 - An NVIDIA graphics card for fast dictation. Without one Snail runs on the processor and takes longer.
 
-How fast: on the author's laptop (NVIDIA RTX 4060) with this engine and model, 989 dictations took a median of half a second to write down, for a median of 26 seconds of speech. Other heavy work on the graphics card at the same time slows it.
+How fast: on the author's laptop (NVIDIA RTX 4060) a 20-second dictation takes one to two seconds to write down. On that laptop's processor alone, a 19-second recording took 27 seconds. Other heavy work on the graphics card at the same time slows it.
 
 ## Install
 
@@ -37,6 +38,8 @@ How fast: on the author's laptop (NVIDIA RTX 4060) with this engine and model, 9
 
    It downloads whisper.cpp and two models into `%USERPROFILE%\.snail` (about 1.3 GB to download and 1.8 GB on disk with an NVIDIA card, 0.6 GB without) and checks each file against its publisher's checksum.
 3. Start `snail-app.exe`, press Ctrl+Win, speak, press Ctrl+Win again.
+
+If the engine does not start on your graphics card, delete `%USERPROFILE%\.snail\engine` and run `get-engine.ps1 -Cpu` for the processor build.
 
 The program is not signed, so Windows SmartScreen asks before the first start: choose "More info", then "Run anyway".
 
