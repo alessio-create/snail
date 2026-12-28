@@ -15,7 +15,7 @@ use std::sync::mpsc::{self, Sender};
 use tauri::menu::{Menu, MenuItem};
 use tauri::tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent};
 use tauri::{AppHandle, Emitter, Manager, PhysicalPosition, State, WindowEvent};
-use windows::Win32::UI::WindowsAndMessaging::{SW_HIDE, SW_SHOWNOACTIVATE, ShowWindowAsync};
+use windows::Win32::UI::WindowsAndMessaging::{GWL_EXSTYLE, GetWindowLongPtrW, SW_HIDE, SW_SHOWNOACTIVATE, SetWindowLongPtrW, ShowWindowAsync, WS_EX_APPWINDOW, WS_EX_TOOLWINDOW};
 
 struct Snail {
     home: PathBuf,
@@ -78,8 +78,15 @@ fn bar(app: &AppHandle, show: bool) {
         let above_the_taskbar = (16.0 * screen.scale_factor()) as i32;
         let _ = bar.set_position(PhysicalPosition::new(x, area.position.y + area.size.height as i32 - size.height as i32 - above_the_taskbar));
     }
-    if let Ok(window) = bar.hwnd() {
-        let _ = unsafe { ShowWindowAsync(window, if show { SW_SHOWNOACTIVATE } else { SW_HIDE }) };
+    let Ok(window) = bar.hwnd() else { return };
+    unsafe {
+        if show {
+            // Every window here is born an «app window», which Windows puts on the taskbar each time it is shown,
+            // whatever skipTaskbar took off at the start. A tool window is never there, nor in Alt+Tab.
+            let style = GetWindowLongPtrW(window, GWL_EXSTYLE);
+            SetWindowLongPtrW(window, GWL_EXSTYLE, (style | WS_EX_TOOLWINDOW.0 as isize) & !(WS_EX_APPWINDOW.0 as isize));
+        }
+        let _ = ShowWindowAsync(window, if show { SW_SHOWNOACTIVATE } else { SW_HIDE });
     }
 }
 
