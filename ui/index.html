@@ -1,0 +1,118 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Snail</title>
+<link rel="stylesheet" href="main.css">
+</head>
+<body>
+
+<header class="titlebar" data-tauri-drag-region>
+<div class="brand" data-tauri-drag-region>
+<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M12 12a1.5 1.5 0 0 1 3 0a3 3 0 0 1-6 0a4.5 4.5 0 0 1 9 0a6 6 0 0 1-12 0"/></svg>
+<span>Snail</span>
+</div>
+<div class="window-buttons">
+<button id="minimize" aria-label="Minimize"><svg width="12" height="12" viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.2" aria-hidden="true"><path d="M2 6h8"/></svg></button>
+<button id="maximize" aria-label="Maximize"><svg width="12" height="12" viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.2" aria-hidden="true"><rect x="2.5" y="2.5" width="7" height="7"/></svg></button>
+<button id="close" aria-label="Close to the tray"><svg width="12" height="12" viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.2" aria-hidden="true"><path d="M2.5 2.5l7 7M9.5 2.5l-7 7"/></svg></button>
+</div>
+</header>
+
+<div class="columns">
+
+<main>
+<div class="toolbar">
+<label class="search">
+<svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" aria-hidden="true"><circle cx="7" cy="7" r="4.5"/><path d="M10.5 10.5L14 14"/></svg>
+<input id="search" type="search" aria-label="Search your dictations" placeholder="Search your dictations">
+</label>
+<div class="chip" id="chip" data-state="starting" role="status">
+<span class="dot" aria-hidden="true"></span>
+<span id="chip-label">Starting</span>
+<span id="keys" class="keys"></span>
+</div>
+<button id="gear" class="square" aria-label="Settings" aria-expanded="false" aria-controls="settings">
+<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-2 2 2 2 0 0 1-2-2v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 0-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1-2-2 2 2 0 0 1 2-2h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 2-2 2 2 0 0 1 2 2v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 0 2 2 0 0 1 0 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 2 2 2 2 0 0 1-2 2h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
+</button>
+</div>
+<p id="notice" class="notice" role="alert" hidden></p>
+<div id="list" class="list"></div>
+</main>
+
+<aside id="settings" class="settings" aria-label="Settings" hidden>
+<div class="settings-head">
+<h2>Settings</h2>
+<button id="close-settings" aria-label="Close settings"><svg width="12" height="12" viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.3" aria-hidden="true"><path d="M2.5 2.5l7 7M9.5 2.5l-7 7"/></svg></button>
+</div>
+
+<div class="row stacked">
+<label for="microphone">Microphone</label>
+<select id="microphone"></select>
+<div id="meter" class="meter" role="img" aria-label="Microphone level while you dictate"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div>
+</div>
+
+<div class="row">
+<label for="language">Language</label>
+<select id="language">
+<option value="auto">Automatic</option>
+<option value="it">Italian</option>
+<option value="en">English</option>
+</select>
+</div>
+
+<div class="row">
+<div class="words"><label for="hotkey">Shortcut</label><span id="hotkey-help" class="help">Like Ctrl+Alt+Space or F9</span></div>
+<input id="hotkey" class="key-field" type="text" spellcheck="false" autocomplete="off" aria-describedby="hotkey-help">
+</div>
+
+<div class="row">
+<div class="words"><label for="mode">Start and stop</label><span id="mode-help" class="help"></span></div>
+<select id="mode" aria-describedby="mode-help">
+<option value="toggle">Press twice</option>
+<option value="hold">Hold</option>
+</select>
+</div>
+
+<div class="row">
+<div class="words"><span id="keep-label" class="name">Keep text on the clipboard</span><span class="help">A missed paste is one Ctrl+V away</span></div>
+<button id="keep" class="switch" role="switch" aria-checked="false" aria-labelledby="keep-label"><span></span></button>
+</div>
+
+<div class="row">
+<div class="words"><span id="login-label" class="name">Start at login</span><span class="help">Ready when Windows starts</span></div>
+<button id="login" class="switch" role="switch" aria-checked="false" aria-labelledby="login-label"><span></span></button>
+</div>
+
+<div class="engine" id="engine" data-state="starting">
+<span class="dot" aria-hidden="true"></span>
+<span id="engine-label"></span>
+</div>
+</aside>
+
+</div>
+
+<template id="day">
+<div class="day"><span class="label"></span><span class="count"></span></div>
+</template>
+
+<template id="entry">
+<article class="entry">
+<time></time>
+<div class="body">
+<p></p>
+<div class="foot">
+<span class="spoken" aria-hidden="true"><i></i><b></b></span>
+<span class="meta"></span>
+<span class="gap"></span>
+<button class="copy">Copy</button>
+<button class="delete">Delete</button>
+</div>
+</div>
+</article>
+</template>
+
+<script src="api.js"></script>
+<script src="main.js"></script>
+</body>
+</html>

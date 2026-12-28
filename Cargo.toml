@@ -5,6 +5,10 @@ edition = "2024"
 license = "AGPL-3.0-only"
 description = "Dictation that runs on your computer: press a key, speak, and the words land where you type."
 
+[workspace]
+members = ["src-tauri"]
+default-members = [".", "src-tauri"]
+
 [dependencies]
 cpal = "0.18"
 regex = "1"

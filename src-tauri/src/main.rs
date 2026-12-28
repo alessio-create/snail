@@ -1,0 +1,146 @@
+//! Snail's window: every dictation and the settings. It lives in the tray, and the dictating itself is the
+//! library's loop on a thread of its own.
+
+#![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
+
+use serde::Serialize;
+use snail::hotkey::Hotkey;
+use snail::run::{self, Ask, Signal};
+use snail::store::{self, Dictation, Settings};
+use std::os::windows::process::CommandExt;
+use std::path::PathBuf;
+use std::process::{Command, Output};
+use std::sync::Mutex;
+use std::sync::mpsc::{self, Sender};
+use tauri::menu::{Menu, MenuItem};
+use tauri::tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent};
+use tauri::{AppHandle, Emitter, Manager, State, WindowEvent};
+
+struct Snail {
+    home: PathBuf,
+    ask: Sender<Ask>,
+    /// The last step that says where things stand, for a page that opens after it was told.
+    last: Mutex<Option<Signal>>,
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct Init {
+    settings: Settings,
+    history: Vec<Dictation>,
+    microphones: Vec<String>,
+    start_at_login: bool,
+}
+
+#[tauri::command]
+fn init(snail: State<Snail>) -> Result<Init, String> {
+    Ok(Init {
+        settings: store::settings(&snail.home)?,
+        history: store::history(&snail.home),
+        microphones: snail::mic::devices().unwrap_or_default(),
+        start_at_login: reg(&["query", RUN, "/v", "Snail"]).is_ok(),
+    })
+}
+
+#[tauri::command]
+fn state(snail: State<Snail>) -> Option<Signal> {
+    snail.last.lock().unwrap().clone()
+}
+
+#[tauri::command]
+fn save_settings(snail: State<Snail>, settings: Settings) -> Result<(), String> {
+    settings.hotkey.parse::<Hotkey>()?;
+    store::save_settings(&snail.home, &settings)?;
+    // Nobody hears this if Snail could not start: the settings count from the next start.
+    let _ = snail.ask.send(Ask::Reload);
+    Ok(())
+}
+
+#[tauri::command]
+fn forget(snail: State<Snail>, at: u64) -> Result<(), String> {
+    store::forget(&snail.home, at)
+}
+
+const RUN: &str = r"HKCU\Software\Microsoft\Windows\CurrentVersion\Run";
+
+fn reg(args: &[&str]) -> Result<Output, String> {
+    const CREATE_NO_WINDOW: u32 = 0x0800_0000;
+    let done = Command::new("reg").args(args).creation_flags(CREATE_NO_WINDOW).output().map_err(|e| e.to_string())?;
+    if done.status.success() { Ok(done) } else { Err(String::from_utf8_lossy(&done.stderr).trim().into()) }
+}
+
+/// Windows starts what its Run key names. Hidden: at login Snail goes to the tray, not in front of his work.
+#[tauri::command]
+fn start_at_login(on: bool) -> Result<(), String> {
+    let exe = std::env::current_exe().map_err(|e| e.to_string())?;
+    let start = format!("\"{}\" --hidden", exe.display());
+    let done = if on { reg(&["add", RUN, "/v", "Snail", "/d", &start, "/f"]) } else { reg(&["delete", RUN, "/v", "Snail", "/f"]) };
+    done.map(drop)
+}
+
+fn open(app: &AppHandle) {
+    if let Some(window) = app.get_webview_window("main") {
+        let _ = window.unminimize();
+        let _ = window.show();
+        let _ = window.set_focus();
+    }
+}
+
+fn main() {
+    tauri::Builder::default()
+        // First, as its guide asks: a second Snail only brings the first one to the front.
+        .plugin(tauri_plugin_single_instance::init(|app, _, _| open(app)))
+        .invoke_handler(tauri::generate_handler![init, state, save_settings, forget, start_at_login])
+        .on_window_event(|window, event| {
+            // Closing the window leaves Snail in the tray, where Quit is.
+            if let WindowEvent::CloseRequested { api, .. } = event {
+                api.prevent_close();
+                let _ = window.hide();
+            }
+        })
+        .setup(|app| {
+            let home = store::home()?;
+            let (ask, asks) = mpsc::channel();
+            app.manage(Snail { home: home.clone(), ask, last: Mutex::new(None) });
+
+            let menu = Menu::with_items(app, &[&MenuItem::with_id(app, "open", "Open", true, None::<&str>)?, &MenuItem::with_id(app, "quit", "Quit", true, None::<&str>)?])?;
+            let tray = TrayIconBuilder::new()
+                .icon(app.default_window_icon().expect("icons/icon.ico").clone())
+                .tooltip("Snail")
+                .menu(&menu)
+                .show_menu_on_left_click(false)
+                .on_menu_event(|app, event| if event.id.as_ref() == "quit" { app.exit(0) } else { open(app) })
+                .on_tray_icon_event(|tray, event| {
+                    if let TrayIconEvent::Click { button: MouseButton::Left, button_state: MouseButtonState::Up, .. } = event {
+                        open(tray.app_handle());
+                    }
+                })
+                .build(app);
+            // Not fatal: at login Windows may not have its tray yet, and a second start still opens the window.
+            if let Err(e) = tray {
+                eprintln!("no tray icon: {e}");
+            }
+            if !std::env::args().any(|arg| arg == "--hidden") {
+                open(app.handle());
+            }
+
+            let app = app.handle().clone();
+            std::thread::spawn(move || {
+                let tell = move |signal: Signal| {
+                    if !matches!(signal, Signal::Level { .. } | Signal::Busy) {
+                        // After these the loop is ready again without saying so.
+                        let stands = if matches!(signal, Signal::Pasted { .. } | Signal::Nothing) { Signal::Ready } else { signal.clone() };
+                        *app.state::<Snail>().last.lock().unwrap() = Some(stands);
+                    }
+                    let _ = app.emit("signal", signal);
+                };
+                let told = tell.clone();
+                if let Err(message) = run::dictate(&home, asks, told) {
+                    tell(Signal::Problem { message });
+                }
+            });
+            Ok(())
+        })
+        .run(tauri::generate_context!())
+        .expect("Snail could not start");
+}
