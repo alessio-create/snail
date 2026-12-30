@@ -87,7 +87,7 @@ Your dictations, your settings and the speech engine stay in `%USERPROFILE%\.sna
 
 ## Code signing policy
 
-Signed releases, once available: Free code signing provided by [SignPath.io](https://about.signpath.io), certificate by [SignPath Foundation](https://signpath.org).
+Releases are not signed yet.
 
 - Committers and reviewers: [alessio-create](https://github.com/alessio-create)
 - Approvers: [alessio-create](https://github.com/alessio-create)
